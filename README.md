@@ -6,6 +6,7 @@
 [![CI](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml/badge.svg)](https://github.com/kiranojhanp/signalry/actions/workflows/ci.yml)
 [![types included](https://img.shields.io/badge/types-included-3178c6?style=flat)](https://www.npmjs.com/package/@kiranojhanp/signalry)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/kiranojhanp/signalry)
 
 [Install](#install) · [Quick start](#quick-start) · [React](#react) · [Stores](#stores) · [Compare](#how-it-compares) · [Documentation](docs/README.md) · [Benchmarks](benchmarks/README.md)
 
