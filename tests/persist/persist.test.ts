@@ -229,4 +229,36 @@ describe("persist", () => {
     await tick(); await tick();
     expect(store.persist!.hasHydrated()).toBe(true);
   });
+
+  test("throwing onRehydrateStorage callback is isolated: once, not a load error", async () => {
+    const data = new Map([["cb-test", JSON.stringify({ version: 1, state: { n: 3 } })]]);
+    const storage = {
+      getItem: async (k: string) => data.get(k) ?? null,
+      setItem: async (k: string, v: unknown) => { data.set(k, v as string); },
+    };
+    let outerCalls = 0;
+    const callbackArgs: unknown[][] = [];
+    const errors: string[] = [];
+    const store = createStore<{ n: number }>(
+      persist(() => ({ n: 0 }), {
+        name: "cb-test",
+        storage,
+        onRehydrateStorage: () => {
+          outerCalls++;
+          return (state?: unknown, err?: unknown) => {
+            callbackArgs.push([state, err]);
+            throw new Error("post boom");
+          };
+        },
+        onError: (e, op) => { errors.push(`${op}:${e.message}`); },
+      })
+    );
+    await tick(); await tick();
+    expect(outerCalls).toBe(1);
+    expect(callbackArgs.length).toBe(1);
+    expect(callbackArgs[0]?.[1]).toBeUndefined();
+    expect(errors).toEqual([]);
+    expect(store.getState().n).toBe(3);
+    expect(store.persist!.hasHydrated()).toBe(true);
+  });
 });

@@ -83,9 +83,21 @@ export function persist<T>(
       hydrated.value = true;
     }
 
+    // User callbacks must not be mistaken for storage-load failures: a throw
+    // is logged and isolated, mirroring how owner cleanups are reported.
+    function safeCall(fn: () => void): void {
+      try {
+        fn();
+      } catch (error) {
+        console.error(`[persist:${currentOptions.name}] callback failed:`, error);
+      }
+    }
+
     function notifyFinish(state: T): void {
-      currentOptions.onFinishHydration?.(state);
-      for (const listener of finishHydrationListeners) listener(state);
+      safeCall(() => currentOptions.onFinishHydration?.(state));
+      for (const listener of finishHydrationListeners) {
+        safeCall(() => listener(state));
+      }
     }
 
     function flushPendingUpdates(): boolean {
@@ -108,10 +120,17 @@ export function persist<T>(
       hydrated.value = false;
 
       const stateBeforeHydration = get();
-      currentOptions.onHydrate?.(stateBeforeHydration);
-      for (const listener of hydrationListeners) listener(stateBeforeHydration);
-      const postRehydrate =
-        currentOptions.onRehydrateStorage?.(stateBeforeHydration) || undefined;
+      safeCall(() => currentOptions.onHydrate?.(stateBeforeHydration));
+      for (const listener of hydrationListeners) {
+        safeCall(() => listener(stateBeforeHydration));
+      }
+      let postRehydrate:
+        | ((state?: T, error?: unknown) => void)
+        | undefined;
+      safeCall(() => {
+        postRehydrate =
+          currentOptions.onRehydrateStorage?.(stateBeforeHydration) || undefined;
+      });
 
       let migrated = false;
 
@@ -168,17 +187,19 @@ export function persist<T>(
 
         markHydrated();
         const state = get();
-        currentOptions.onHydrated?.(state);
+        safeCall(() => currentOptions.onHydrated?.(state));
         flushPendingUpdates();
         if (migrated) saveToStorage(get());
-        postRehydrate?.(get(), undefined);
+        const post = postRehydrate;
+        if (post) safeCall(() => post(get(), undefined));
         notifyFinish(get());
       } catch (error) {
         if (version !== hydrationVersion) return;
         markHydrated();
         reportError(error, "load");
         flushPendingUpdates();
-        postRehydrate?.(undefined, error);
+        const post = postRehydrate;
+        if (post) safeCall(() => post(undefined, error));
         notifyFinish(get());
       }
     }
