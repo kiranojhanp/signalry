@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { signal } from "../../src/core/signal.js";
 import { effect, batch, flushEffects } from "../../src/core/effect.js";
+import { ReactiveError } from "../../src/core/errors.js";
 
 describe("Effect", () => {
   test("should run effect immediately", () => {
@@ -645,6 +646,34 @@ describe("effect disposal with throwing cleanups", () => {
       dispose();
     } finally {
       console.error = origError;
+    }
+  });
+});
+
+describe("scheduler flush guard recovery", () => {
+  test("flush guard does not strand other queued watchers", () => {
+    const loop = signal(0);
+    const trigger = signal(0);
+    let runs = 0;
+    const seenC: number[] = [];
+    const stopLoop = effect(() => {
+      runs++;
+      const v = loop.value;
+      if (v > 0) {
+        loop.value = v + 1;                // self-enqueue first (ahead of victim)
+        if (runs === 100) trigger.value = 1; // victim queued behind the looper
+      }
+    });
+    const stopC = effect(() => { seenC.push(trigger.value); });
+    runs = 0;
+    seenC.length = 0;
+    try {
+      expect(() => batch(() => { loop.value = 1; })).toThrow(ReactiveError);
+      trigger.value = 2;
+      expect(seenC).toContain(2); // victim must be deliverable again
+    } finally {
+      stopLoop();
+      stopC();
     }
   });
 });

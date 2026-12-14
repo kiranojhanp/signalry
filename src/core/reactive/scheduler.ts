@@ -170,10 +170,20 @@ function drainLoop(failed: boolean, first: unknown): void {
       queuedWatcher.runEpoch = epoch;
       queuedWatcher.runCount = 1;
     } else if (++queuedWatcher.runCount > 100) {
-
+      // The guard aborts this flush, but the still-queued watchers must stay
+      // deliverable: clear their Queued flag (otherwise enqueueWatcher treats
+      // them as already queued forever) and drop their slots.
+      for (let i = 0; i < queueSize; i++) {
+        const watcher = queue[(head + i) & mask];
+        if (watcher !== null) {
+          watcher.flags &= ~NodeFlag.Queued;
+          queue[(head + i) & mask] = null;
+        }
+      }
       queueSize = 0;
       head = 0;
       batchDepth = 0;
+      runBatchEndHooks();
       throw new ReactiveError(
         "EFFECT_FLUSH",
         "Effect flush exceeded maximum iterations (100)."
