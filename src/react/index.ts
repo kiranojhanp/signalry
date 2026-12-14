@@ -305,12 +305,15 @@ function getHydrationPromise(hydration: HydrationSignal): Promise<void> {
   return promise;
 }
 
+// Stores without persistence have nothing to wait for. A single shared signal
+// keeps the hook call order stable when a Provider switches store kinds.
+const ALWAYS_HYDRATED = createSignal(true);
+
 /** True when the store has no async hydration or hydration completed. */
 export function useStoreHydration<T>(store?: Store<T>): boolean {
   const resolved = useStore(store ? { store } : undefined);
-  const hydration = resolved.hydrated;
-  if (!hydration) return true;
-  return useSignalValue(hydration as unknown as Signal<boolean>);
+  const hydration = (resolved.hydrated ?? ALWAYS_HYDRATED) as unknown as Signal<boolean>;
+  return useSignalValue(hydration);
 }
 
 export function useStoreValue<T>(

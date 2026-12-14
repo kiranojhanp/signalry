@@ -11,12 +11,14 @@ import {
   useSignalValue,
   useStoreCallback,
   useShallow,
+  useStoreHydration,
   useStoreSelector,
   useStoreValue,
 } from "../../src/react/index.js";
 import { signal } from "../../src/core/signal.js";
 import { flushEffects } from "../../src/core/effect.js";
 import { createStore } from "../../src/store/createStore.js";
+import { persist } from "../../src/persist/persist.js";
 import { act, cleanup, render, renderHook, screen } from "./harness.js";
 
 afterEach(() => {
@@ -378,5 +380,47 @@ describe("react hooks edge cases: selector store switching", () => {
       await flushEffects();
     });
     expect(view.getByTestId("v").textContent).toBe("2");
+  });
+});
+
+describe("useStoreHydration hook order", () => {
+  test("useStoreHydration survives switching between plain and persisted stores", async () => {
+    const plain = createStore(() => ({ n: 0 }));
+    const mem = new Map([["hook-order", JSON.stringify({ version: 1, state: { n: 1 } })]]);
+    const persisted = createStore(
+      persist(() => ({ n: 0 }), {
+        name: "hook-order",
+        storage: {
+          getItem: async (k: string) => mem.get(k) ?? null,
+          setItem: async () => {},
+        },
+      })
+    );
+
+    function View() {
+      const hydrated = useStoreHydration();
+      return <span data-testid="h">{hydrated ? "ready" : "loading"}</span>;
+    }
+
+    const errors: string[] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+    try {
+      const { rerender } = render(
+        <Provider store={plain}><View /></Provider>
+      );
+      expect(screen.getByTestId("h").textContent).toBe("ready");
+      rerender(
+        <Provider store={persisted}><View /></Provider>
+      ); // must not throw / log a hooks-order error
+      await act(async () => { await flushEffects(); });
+      rerender(
+        <Provider store={plain}><View /></Provider>
+      );
+      expect(screen.getByTestId("h").textContent).toBe("ready");
+      expect(errors.filter((message) => /order of Hooks|Rendered/.test(message))).toEqual([]);
+    } finally {
+      console.error = origError;
+    }
   });
 });
