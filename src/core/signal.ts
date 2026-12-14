@@ -77,37 +77,45 @@ function flushSignalListeners(): void {
   let iterations = 0;
 
   try {
-    while (pendingListenerSignals.size !== 0) {
-      if (++iterations > 100) {
+    // Settle loop: listener writes enqueue watchers, and effects delivered by
+    // the queue can in turn write signals whose listeners were queued during
+    // the drain (the re-entrant flush returns immediately while this flag is
+    // set). Repeat until both the listener set and the watcher queue are quiet.
+    do {
+      while (pendingListenerSignals.size !== 0) {
+        if (++iterations > 100) {
+          pendingListenerSignals.clear();
+          throw new ReactiveError(
+            "LISTENER_FLUSH",
+            "Signal listener flush exceeded 100 iterations."
+          );
+        }
+
+        const signals = Array.from(pendingListenerSignals);
         pendingListenerSignals.clear();
-        throw new ReactiveError(
-          "LISTENER_FLUSH",
-          "Signal listener flush exceeded 100 iterations."
-        );
-      }
 
-      const signals = Array.from(pendingListenerSignals);
-      pendingListenerSignals.clear();
+        for (const sig of signals) {
+          const listeners = sig._listeners;
+          if (listeners === null) continue;
 
-      for (const sig of signals) {
-        const listeners = sig._listeners;
-        if (listeners === null) continue;
+          const value = sig.peek();
+          let budget = listeners.size;
 
-        const value = sig.peek();
-        let budget = listeners.size;
-
-        untracked(() => {
-          for (const listener of listeners) {
-            if (budget-- <= 0) break;
-            try {
-              listener(value);
-            } catch (error) {
-              handleEffectError(error);
+          untracked(() => {
+            for (const listener of listeners) {
+              if (budget-- <= 0) break;
+              try {
+                listener(value);
+              } catch (error) {
+                handleEffectError(error);
+              }
             }
-          }
-        });
+          });
+        }
       }
-    }
+
+      if (queueSize !== 0) drainQueue();
+    } while (pendingListenerSignals.size !== 0 || queueSize !== 0);
   } finally {
     flushingListeners = false;
   }

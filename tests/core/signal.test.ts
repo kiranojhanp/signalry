@@ -437,3 +437,39 @@ describe("Signal", () => {
     });
   });
 });
+
+describe("signal listeners: downstream effects", () => {
+  test("drains effects queued by listener writes, sync and batched", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const seen: number[] = [];
+    const stop = effect(() => { seen.push(b.value); });
+    a.subscribe((v) => { if (v !== 0) b.value = v * 10; });
+
+    a.value = 2;
+    expect(seen).toEqual([0, 20]); // synchronous: no flushEffects() call
+
+    batch(() => { a.value = 3; });
+    expect(seen).toEqual([0, 20, 30]); // delivered by batch end
+    stop();
+  });
+
+  test("listener writing its own signal still hits the iteration guard", () => {
+    const a = signal(0);
+    a.subscribe((v) => { if (v > 0) a.value = v + 1; });
+    expect(() => { a.value = 1; }).toThrow(/exceeded 100 iterations/);
+  });
+
+  test("chains listener -> effect -> listener -> effect synchronously", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const c = signal(0);
+    const seenC: number[] = [];
+    const stopB = effect(() => { if (b.value === 20) c.value = 99; });
+    c.subscribe((v) => { if (v !== 0) seenC.push(v); });
+    a.subscribe((v) => { if (v !== 0) b.value = v * 10; });
+    a.value = 2;
+    expect(seenC).toEqual([99]);
+    stopB();
+  });
+});
