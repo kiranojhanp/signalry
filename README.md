@@ -262,8 +262,8 @@ A Jotai atom is a recipe. The value itself lives in a store, and you read it thr
 
 ### When another library is the better fit
 
-- **You only need a tiny store.** Zustand's minimal store is 0.27 kB gzipped, versus 3.99 kB for this library's core.
-- **You only need signals, and you use Preact.** Preact Signals core is 1.69 kB gzipped and plugs into Preact directly.
+- **You only need a tiny store.** Zustand's minimal store is 0.27 kB gzipped, versus 4.27 kB for this library's core.
+- **You only need signals, and you use Preact.** Preact Signals core is 1.66 kB gzipped and plugs into Preact directly.
 - **You like building state out of many small atoms.** Jotai is designed for that style.
 
 If you want signals and a store in one package, with React hooks that need no build setup, this is the library for you.

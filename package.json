@@ -1,7 +1,7 @@
 {
   "module": "./dist/index.js",
   "name": "@kiranojhanp/signalry",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Reactive state for TypeScript: signals, stores, and React bindings in one small runtime, with optional persistence and devtools.",
   "homepage": "https://github.com/kiranojhanp/signalry#readme",
   "bugs": "https://github.com/kiranojhanp/signalry/issues",

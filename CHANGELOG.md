@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-14
 
 ### Added
 
@@ -42,10 +42,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Node/SSR consumers can typecheck without the DOM lib.
 - Size: a cleanup pass removed dead diagnostics code, unused capacity/metric
   helpers, error subclasses, and the duplicate `TimeoutError` in core. The
-  root/core entry settles at 11.80 kB minified / 4.16 kB gzip, down from the
+  root/core entry settles at 11.99 kB minified / 4.27 kB gzip, down from the
   12.34 kB peak. The listener fast path is retained for many-listener fanout.
   `./dom` grows by roughly 0.6 kB minified
   because its bindings now include effect ownership. The baseline was updated.
+- `deepEqual` now compares structurally only arrays, plain objects, `Date`,
+  `RegExp`, `Map`, and `Set`. `Error`s compare by `name` and `message`; every
+  other object (class instances, Promises, typed arrays, weak collections)
+  compares by identity. Plain objects and arrays also compare their own
+  enumerable symbol keys.
+- A throwing custom `equals` on a signal is now treated as "not equal" and the
+  write proceeds, matching `computed`, instead of escaping the setter.
 
 ### Fixed
 
@@ -58,6 +65,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A computed's custom `equals` now applies after the first run even when the
   previous value is `undefined`; it previously skipped equality forever in that
   case.
+- Effects queued by `Signal.subscribe` listener writes now drain synchronously
+  after the listener flush and at batch end, including listener → effect →
+  listener chains; previously they waited for an unrelated later write.
+- `clearStorage()` during an in-flight hydration now marks the store hydrated,
+  discards the stale load, and persists later writes instead of leaving
+  persistence permanently disabled.
+- Effect disposal now completes owner teardown (nested effects and
+  `onCleanup()` callbacks) even when a user cleanup throws; the cleanup error
+  still propagates to the caller.
+- Throwing persistence callbacks are now logged and isolated: they run once,
+  are not reported as load errors, and no longer escape as unhandled
+  rejections.
+- The effect-flush iteration guard now clears the queued flags of stranded
+  watchers and resets the queue before throwing, so every watcher remains
+  deliverable afterwards.
+- `useStoreHydration` now calls hooks unconditionally, so switching a
+  `Provider` between plain and persisted stores no longer violates the rules
+  of hooks.
+- IndexedDB adapters now retry after a failed open instead of caching the
+  rejection, reject promptly when an open is blocked, and never create an
+  unhandled rejection from `close()`.
+- `asyncComputed` no longer invokes `fn` when the external signal is already
+  aborted at creation.
+- `set()` with an object partial during store initialization now throws the
+  intended "cannot be called while the store is being initialized" error
+  instead of a raw `TypeError`.
+- Effects and computeds that call `store.getState()` now re-run on every store
+  change instead of collecting no dependencies.
 
 ## [0.2.3] - 2026-12-05
 
