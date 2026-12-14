@@ -130,6 +130,19 @@ describe("asyncComputed", () => {
     expect((asyncValue.error.value as Error).message).toBe("sync boom");
     expect(asyncValue.settled.value).toBe(true);
   });
+
+  test("does not run fn when the external signal is already aborted", () => {
+    let calls = 0;
+    const ac = asyncComputed(
+      async () => { calls++; return 42; },
+      { initialValue: 7, signal: AbortSignal.abort() }
+    );
+    expect(calls).toBe(0);
+    expect(ac.value).toBe(7);
+    expect(ac.pending.value).toBe(false);
+    ac.dispose();
+    expect(() => ac.dispose()).not.toThrow();
+  });
 });
 
 describe("asyncComputed lifecycle", () => {

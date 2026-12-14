@@ -151,7 +151,13 @@ export function asyncComputed<T>(
     };
   };
 
-  const stopEffect = effect(start);
+  const preAborted = !!options.signal?.aborted;
+  let removeExternalAbort: (() => void) | undefined;
+  let disposed = false;
+
+  // A signal that is already aborted means this computation never starts; not
+  // even the initial effect run may invoke `fn`.
+  const stopEffect: () => void = preAborted ? () => {} : effect(start);
 
   const abort = (): void => {
     runId++;
@@ -168,8 +174,6 @@ export function asyncComputed<T>(
     return settlement ?? Promise.resolve();
   };
 
-  let removeExternalAbort: (() => void) | undefined;
-  let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
@@ -178,15 +182,13 @@ export function asyncComputed<T>(
     removeExternalAbort?.();
   };
 
-  if (options.signal) {
-    if (options.signal.aborted) {
-      dispose();
-    } else {
-      const onAbort = () => dispose();
-      options.signal.addEventListener("abort", onAbort, { once: true });
-      removeExternalAbort = () =>
-        options.signal!.removeEventListener("abort", onAbort);
-    }
+  if (preAborted) {
+    disposed = true;
+  } else if (options.signal) {
+    const onAbort = () => dispose();
+    options.signal.addEventListener("abort", onAbort, { once: true });
+    removeExternalAbort = () =>
+      options.signal!.removeEventListener("abort", onAbort);
   }
 
   const result = Object.assign(value, {
