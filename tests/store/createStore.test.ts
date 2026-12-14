@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createStore } from "../../src/store/createStore.js";
-import { flushEffects } from "../../src/core/effect.js";
+import { effect, flushEffects } from "../../src/core/effect.js";
+import { computed } from "../../src/core/computed.js";
 
 describe("createStore", () => {
   test("should create a store with initial state", () => {
@@ -458,5 +459,31 @@ describe("Store Edge Cases", () => {
     
     expect(store.user.value).toBe(user);
     expect(store.user.value.greet()).toBe("Hello, Alice");
+  });
+});
+
+describe("store getState() tracking", () => {
+  test("getState() inside an effect re-runs on field writes and setState", () => {
+    const store = createStore(() => ({ count: 0 }));
+    const seen: number[] = [];
+    const stop = effect(() => { seen.push(store.getState().count); });
+    store.count.value = 1;
+    store.setState({ count: 2 });
+    store.count.value = 3;
+    expect(seen).toEqual([0, 1, 2, 3]);
+    stop();
+  });
+
+  test("computed over getState() recomputes on store changes", () => {
+    const store = createStore(() => ({ count: 0 }));
+    let runs = 0;
+    const doubled = computed(() => { runs++; return store.getState().count * 2; });
+    const seen: number[] = [];
+    const stop = effect(() => { seen.push(doubled.value); });
+    store.count.value = 1;
+    store.count.value = 2;
+    expect(seen).toEqual([0, 2, 4]);
+    expect(runs).toBeGreaterThan(1);
+    stop();
   });
 });

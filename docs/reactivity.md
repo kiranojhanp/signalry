@@ -230,6 +230,8 @@ reactive graph.
 `getState()` caches the plain snapshot object and returns the same reference
 until a write invalidates it. A store-level version counter is compared with the
 snapshot’s version. `getInitialState()` still returns the original snapshot.
+`getState()` also reads an internal version signal, so effects and computeds
+that read it re-run on any store change.
 
 Updates are applied incrementally. Each committed write records its key and new
 value in a pending map and bumps the version; the next `getState()` copies the

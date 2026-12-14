@@ -60,10 +60,18 @@ function buildStore<T extends Record<string, unknown>>(
   let snapshotVersion = -1;
   let snapshot: T | null = null;
   const pendingChanges = new Map<string, unknown>();
+  // Read by `getState()` so effects/computeds that read the snapshot collect a
+  // dependency on the whole store and re-run on any change. The public API and
+  // the cached-snapshot design are unchanged.
+  const versionSignal = new Signal(0);
 
   const markChanged = (key: string, value: unknown): void => {
     stateVersion++;
     pendingChanges.set(key, value);
+    // Load-bearing order: the bump can synchronously drain watchers, and an
+    // effect that re-reads `getState()` during that drain must already see this
+    // pending change (or it would publish a stale snapshot and clear the map).
+    versionSignal.value = stateVersion;
   };
 
   /**
@@ -77,6 +85,10 @@ function buildStore<T extends Record<string, unknown>>(
         "Call them from inside actions instead."
       );
     }
+
+    // Dependency read (value intentionally unused): effects and computeds that
+    // call getState() should re-run whenever the store changes.
+    versionSignal.value;
 
     if (snapshot === null) {
       snapshot = Object.fromEntries(
