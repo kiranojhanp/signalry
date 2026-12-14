@@ -164,7 +164,7 @@ export class Signal<T> implements ReadonlySignal<T> {
   set value(newValue: T) {
     // Only pay for an indirection when a custom equality function was given.
     // The kernel already implements Object.is for the default case.
-    if (this._equals?.(this.peek(), newValue)) return;
+    if (this._equals !== undefined && this.equalsValue(newValue)) return;
     try {
       if (!writeValue(this._node, newValue)) return;
       this.notifyChange();
@@ -172,6 +172,16 @@ export class Signal<T> implements ReadonlySignal<T> {
       // The host drains synchronously. Preserve the library's contract:
       // effect/computed failures are reported, cycle guards propagate.
       handleEffectError(error);
+    }
+  }
+
+  private equalsValue(newValue: T): boolean {
+    try {
+      return this._equals!(this.peek(), newValue);
+    } catch {
+      // A broken equality function must not break the graph: mirror Computed
+      // and treat the values as different so the write proceeds.
+      return false;
     }
   }
 

@@ -308,17 +308,18 @@ describe("Signal", () => {
       expect(effectRuns).toBe(2);
     });
 
-    test("should handle errors in custom equality function", () => {
+    test("should contain errors in custom equality function", () => {
       const erroringEquals = () => {
         throw new Error("Equality check failed");
       };
       
       const [sig, setSig] = signal(1, { equals: erroringEquals });
       
-      // Should throw when trying to set value
+      // A broken equality function means "not equal": the write proceeds.
       expect(() => {
         setSig(2);
-      }).toThrow("Equality check failed");
+      }).not.toThrow();
+      expect(sig()).toBe(2);
     });
 
     test("should handle custom equality returning non-boolean", async () => {
@@ -471,5 +472,13 @@ describe("signal listeners: downstream effects", () => {
     a.value = 2;
     expect(seenC).toEqual([99]);
     stopB();
+  });
+});
+
+describe("signal custom equals", () => {
+  test("throwing custom equals does not escape the setter; write proceeds", () => {
+    const s = signal(0, () => { throw new Error("equals boom"); });
+    expect(() => { s.value = 1; }).not.toThrow();
+    expect(s.peek()).toBe(1);
   });
 });
