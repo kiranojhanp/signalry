@@ -52,4 +52,16 @@ describe("deepEqual", () => {
     expect(deepEqual(new Set([1]), new Set([1, 2]))).toBe(false);
     expect(deepEqual(new Set([1]), new Map())).toBe(false);
   });
+
+  test("non-structural types do not compare equal by accident", () => {
+    expect(deepEqual(new Error("a"), new Error("b"))).toBe(false);
+    expect(deepEqual(new Error("a"), new Error("a"))).toBe(true);
+    class Foo { constructor(public x = 1) {} }
+    expect(deepEqual(new Foo(), { x: 1 })).toBe(false);
+    expect(deepEqual(new Foo(1), new Foo(1))).toBe(false); // identity only
+    expect(deepEqual(Promise.resolve(1), Promise.resolve(2))).toBe(false);
+    const sym = Symbol("k");
+    expect(deepEqual({ [sym]: 1 }, { [sym]: 2 })).toBe(false);
+    expect(deepEqual({ [sym]: 1 }, { [sym]: 1 })).toBe(true);
+  });
 });

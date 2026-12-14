@@ -3,11 +3,16 @@ import type { EqualsFn } from "../types/index.js";
 const tagOf = (value: unknown): string => Object.prototype.toString.call(value);
 
 /**
- * Deep equality check for plain objects, arrays, Dates, RegExps, Maps and Sets.
+ * Deep equality check whose structural comparisons are deliberately limited.
  *
- * - NaN is equal to NaN (consistent with the default `Object.is` comparison).
- * - Map keys and Set members are compared by identity (SameValueZero); only Map
- *   *values* are compared deeply.
+ * - Structural types: plain objects (prototype `Object.prototype` or `null`)
+ *   and arrays, compared by own enumerable string and symbol keys; `Date` by
+ *   time; `RegExp` by source and flags; `Map` keys by identity with deep
+ *   values; `Set` members by identity.
+ * - `Error`s are equal iff `name` and `message` are equal.
+ * - Every other object (class instances, Promises, weak collections, typed
+ *   arrays, ...) is compared by identity only.
+ * - NaN is equal to NaN and `0` is equal to `-0` (consistent with `Object.is`).
  * - Cyclic structures are supported.
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -70,6 +75,11 @@ function equal(
       }
       return true;
     }
+    case "[object Error]":
+      return (
+        (a as Error).name === (b as Error).name &&
+        (a as Error).message === (b as Error).message
+      );
   }
 
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -77,8 +87,16 @@ function equal(
     for (let i = 0; i < a.length; i++) {
       if (!equal(a[i], b[i], pairs)) return false;
     }
-    return true;
+    return equalOwnSymbols(a, b, pairs);
   }
+
+  // Only plain objects are compared structurally. Class instances, Promises,
+  // weak collections, typed arrays and the like are identity-only; the
+  // `a === b` fast path above already handled identical references.
+  const prototypeA = Object.getPrototypeOf(a);
+  if (prototypeA !== Object.prototype && prototypeA !== null) return false;
+  const prototypeB = Object.getPrototypeOf(b);
+  if (prototypeB !== Object.prototype && prototypeB !== null) return false;
 
   const aRecord = a as Record<string, unknown>;
   const bRecord = b as Record<string, unknown>;
@@ -88,6 +106,35 @@ function equal(
     if (
       !Object.prototype.hasOwnProperty.call(bRecord, key) ||
       !equal(aRecord[key], bRecord[key], pairs)
+    ) {
+      return false;
+    }
+  }
+  return equalOwnSymbols(a, b, pairs);
+}
+
+function enumerableSymbols(value: object): symbol[] {
+  return Object.getOwnPropertySymbols(value).filter((symbol) =>
+    Object.prototype.propertyIsEnumerable.call(value, symbol)
+  );
+}
+
+function equalOwnSymbols(
+  a: object,
+  b: object,
+  pairs: WeakMap<object, WeakSet<object>>
+): boolean {
+  const aSymbols = enumerableSymbols(a);
+  const bSymbols = enumerableSymbols(b);
+  if (aSymbols.length !== bSymbols.length) return false;
+  for (const symbol of aSymbols) {
+    if (
+      !Object.prototype.propertyIsEnumerable.call(b, symbol) ||
+      !equal(
+        (a as Record<symbol, unknown>)[symbol],
+        (b as Record<symbol, unknown>)[symbol],
+        pairs
+      )
     ) {
       return false;
     }

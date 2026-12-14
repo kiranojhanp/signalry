@@ -486,4 +486,13 @@ describe("store getState() tracking", () => {
     expect(runs).toBeGreaterThan(1);
     stop();
   });
+
+  test("deepEquality store does not suppress replacing an Error field", () => {
+    const store = createStore<{ err: Error }>()(
+      () => ({ err: new Error("first") }),
+      { deepEquality: true }
+    );
+    store.setState({ err: new Error("second") });
+    expect(store.getState().err.message).toBe("second");
+  });
 });
