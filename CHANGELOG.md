@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enumerable symbol keys.
 - A throwing custom `equals` on a signal is now treated as "not equal" and the
   write proceeds, matching `computed`, instead of escaping the setter.
+- The published npm tarball no longer includes internal planning documents
+  under `docs/superpowers/`.
 
 ### Fixed
 

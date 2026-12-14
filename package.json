@@ -12,6 +12,7 @@
   "files": [
     "dist",
     "docs",
+    "!docs/superpowers",
     "benchmarks/README.md",
     "tests/README.md",
     "LICENSE",
