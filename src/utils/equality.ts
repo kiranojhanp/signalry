@@ -12,7 +12,8 @@ const tagOf = (value: unknown): string => Object.prototype.toString.call(value);
  * - `Error`s are equal iff `name` and `message` are equal.
  * - Every other object (class instances, Promises, weak collections, typed
  *   arrays, ...) is compared by identity only.
- * - NaN is equal to NaN and `0` is equal to `-0` (consistent with `Object.is`).
+ * - NaN is equal to NaN, and `0` is equal to `-0` via the `===` fast path
+ *   (deliberate, pinned behavior — `Object.is` alone would distinguish them).
  * - Cyclic structures are supported.
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
