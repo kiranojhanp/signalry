@@ -28,7 +28,11 @@ export function createIndexedDBStorage(
 
   const getDatabase = (): Promise<IDBDatabase> => {
     if (!database) {
-      database = openDB(dbName, storeName, version);
+      // A failed open must not be cached: later operations retry it.
+      database = openDB(dbName, storeName, version).catch((error) => {
+        database = null;
+        throw error;
+      });
     }
     return database;
   };
@@ -60,7 +64,9 @@ export function createIndexedDBStorage(
 
     close(): void {
       if (!database) return;
-      void database.then((db) => db.close());
+      // A failed open already rejected to its caller; closing must not create
+      // a second, unhandled rejection.
+      void database.then((db) => db.close(), () => {});
       database = null;
     },
   };
@@ -86,5 +92,7 @@ function openDB(
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () =>
+      reject(new Error("IndexedDB open blocked by another connection"));
   });
 }

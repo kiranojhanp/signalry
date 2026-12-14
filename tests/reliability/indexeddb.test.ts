@@ -8,9 +8,15 @@ class FakeRequest {
   onsuccess: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onupgradeneeded: (() => void) | null = null;
+  onblocked: (() => void) | null = null;
 }
 
-function createFakeIndexedDB() {
+interface FakeIndexedDBOptions {
+  failOpenTimes?: number;
+  blockOpen?: boolean;
+}
+
+function createFakeIndexedDB(options: FakeIndexedDBOptions = {}) {
   const data = new Map<string, unknown>();
   let opens = 0;
   let closes = 0;
@@ -65,11 +71,22 @@ function createFakeIndexedDB() {
     open() {
       opens++;
       const request = new FakeRequest();
-      queueMicrotask(() => {
-        request.result = makeDatabase();
-        request.onupgradeneeded?.();
-        request.onsuccess?.();
-      });
+      if (options.blockOpen) {
+        queueMicrotask(() => {
+          request.onblocked?.();
+        });
+      } else if (opens <= (options.failOpenTimes ?? 0)) {
+        request.error = new Error("open failed");
+        queueMicrotask(() => {
+          request.onerror?.();
+        });
+      } else {
+        queueMicrotask(() => {
+          request.result = makeDatabase();
+          request.onupgradeneeded?.();
+          request.onsuccess?.();
+        });
+      }
       return request;
     },
   };
@@ -82,9 +99,10 @@ function createFakeIndexedDB() {
 }
 
 async function withFakeIndexedDB<T>(
-  run: (fake: ReturnType<typeof createFakeIndexedDB>) => Promise<T>
+  run: (fake: ReturnType<typeof createFakeIndexedDB>) => Promise<T>,
+  options?: FakeIndexedDBOptions
 ): Promise<T> {
-  const fake = createFakeIndexedDB();
+  const fake = createFakeIndexedDB(options);
   const globals = globalThis as unknown as { indexedDB?: unknown };
   const previous = globals.indexedDB;
   globals.indexedDB = fake.indexedDB;
@@ -133,5 +151,23 @@ describe("reliability: IndexedDB adapter", () => {
       expect(fake.data.has("a")).toBe(false);
       expect(fake.data.get("b")).toBe(2);
     });
+  });
+
+  test("retries open after a failed open instead of caching the rejection", async () => {
+    await withFakeIndexedDB(async (fake) => {
+      const adapter = createIndexedDBStorage("db", "store", 1);
+      await expect(adapter.getItem("k")).rejects.toThrow("open failed");
+      await adapter.setItem("k", 1);
+      await expect(adapter.getItem("k")).resolves.toBe(1);
+      expect(fake.stats().opens).toBe(2);
+    }, { failOpenTimes: 1 });
+  });
+
+  test("blocked open rejects instead of hanging, and close() after failure is clean", async () => {
+    await withFakeIndexedDB(async () => {
+      const adapter = createIndexedDBStorage("db", "store", 1);
+      await expect(adapter.getItem("k")).rejects.toThrow(/blocked/i);
+      expect(() => adapter.close()).not.toThrow();
+    }, { blockOpen: true });
   });
 });
