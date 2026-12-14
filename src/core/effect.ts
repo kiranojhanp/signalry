@@ -163,8 +163,14 @@ export function effect(fn: () => Cleanup): () => void {
   const dispose = () => {
     if (stopped) return;
     stopped = true;
-    stopWatcher(node);
-    disposeOwner(runOwner);
+    try {
+      stopWatcher(node);
+    } finally {
+      // A throwing user cleanup must not leak the rest of this run's owner
+      // tree (nested effects, onCleanup callbacks). disposeOwner reports
+      // individual cleanup failures itself and never masks the original error.
+      disposeOwner(runOwner);
+    }
   };
   (dispose as unknown as Record<symbol, unknown>)[Symbol.dispose] = dispose;
 

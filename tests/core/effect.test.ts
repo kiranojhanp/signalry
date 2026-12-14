@@ -613,3 +613,38 @@ describe("Edge Cases", () => {
     expect(runs).toBe(3);
   });
 });
+
+describe("effect disposal with throwing cleanups", () => {
+  test("dispose tears down nested effects even when cleanup throws", () => {
+    const src = signal(0);
+    let nestedRuns = 0;
+    const dispose = effect(() => {
+      effect(() => { nestedRuns++; src.value; });
+      return () => { throw new Error("cleanup boom"); };
+    });
+    expect(() => dispose()).toThrow("cleanup boom"); // error still surfaces
+    const before = nestedRuns;
+    src.value = 1;
+    expect(nestedRuns).toBe(before); // nested effect is gone
+  });
+
+  test("cleanup throwing on re-run is logged and does not tear down the effect", () => {
+    const src = signal(0);
+    const seen: number[] = [];
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      let first = true;
+      const dispose = effect(() => {
+        seen.push(src.value);
+        return () => { if (first) { first = false; throw new Error("rerun boom"); } };
+      });
+      src.value = 1; // cleanup throws during re-run delivery; must not throw to caller
+      src.value = 2;
+      expect(seen).toContain(2);
+      dispose();
+    } finally {
+      console.error = origError;
+    }
+  });
+});
