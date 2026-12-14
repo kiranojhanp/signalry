@@ -19,6 +19,10 @@ const EXCLUDED_KEYS = new Set([
   "subscribe",
 ]);
 
+const INIT_GUARD_MESSAGE =
+  "get() and set() cannot be called while the store is being initialized. " +
+  "Call them from inside actions instead.";
+
 export function createStore<T extends Record<string, unknown>>(
   initializer: StoreInitializer<T>,
   config?: CreateStoreConfig<T>
@@ -80,10 +84,7 @@ function buildStore<T extends Record<string, unknown>>(
    */
   const getState = (): T => {
     if (!store) {
-      throw new Error(
-        "get() and set() cannot be called while the store is being initialized. " +
-        "Call them from inside actions instead."
-      );
+      throw new Error(INIT_GUARD_MESSAGE);
     }
 
     // Dependency read (value intentionally unused): effects and computeds that
@@ -163,6 +164,10 @@ function buildStore<T extends Record<string, unknown>>(
    * Only updates signal-wrapped properties. Functions and methods cannot be updated.
    */
   const set: SetState<T> = (partialUpdate) => {
+    if (!store) {
+      throw new Error(INIT_GUARD_MESSAGE);
+    }
+
     const update =
       typeof partialUpdate === "function"
         ? partialUpdate(getState())

@@ -496,3 +496,15 @@ describe("store getState() tracking", () => {
     expect(store.getState().err.message).toBe("second");
   });
 });
+
+describe("store initialization guard", () => {
+  test("set() with an object partial during initialization throws the guard error, not TypeError", () => {
+    let caught: unknown;
+    try {
+      createStore<{ x: number }>()((set) => { set({ x: 1 }); return { x: 0 }; });
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(TypeError);
+    expect((caught as Error).message).toMatch(/being initialized/);
+  });
+});
