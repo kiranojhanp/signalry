@@ -190,4 +190,43 @@ describe("persist", () => {
     expect(store.n.value).toBe(5);
     expect(decode(data.s).state.n).toBe(5);
   });
+
+  test("clearStorage during in-flight hydration still hydrates and saves later writes", async () => {
+    let resolveGet: (v: unknown) => void = () => {};
+    const data = new Map<string, unknown>();
+    const storage = {
+      getItem: (_k: string) => new Promise<unknown>((res) => { resolveGet = res; }),
+      setItem: async (k: string, v: unknown) => { data.set(k, v); },
+      removeItem: async (k: string) => { data.delete(k); },
+    };
+    const store = createStore<{ n: number }>(
+      persist(() => ({ n: 0 }), { name: "clear-mid-flight", storage })
+    );
+    await tick(); // auto-hydration is now in flight, getItem pending
+    await store.persist!.clearStorage();
+    resolveGet(JSON.stringify({ version: 1, state: { n: 5 } }));
+    await tick(); await tick();
+
+    expect(store.persist!.hasHydrated()).toBe(true);
+    expect(store.hydrated!.value).toBe(true);
+    expect(store.getState().n).toBe(0); // stale load must not be applied
+
+    store.setState({ n: 9 });
+    await tick(); await tick();
+    expect(JSON.parse(String(data.get("clear-mid-flight"))).state.n).toBe(9);
+  });
+
+  test("clearStorage before auto-hydration microtask still ends hydrated", async () => {
+    const storage = {
+      getItem: async (_k: string) => null,
+      setItem: async (_k: string, _v: unknown) => {},
+      removeItem: async (_k: string) => {},
+    };
+    const store = createStore<{ n: number }>(
+      persist(() => ({ n: 0 }), { name: "clear-early", storage })
+    );
+    await store.persist!.clearStorage(); // synchronously, before auto-hydrate runs
+    await tick(); await tick();
+    expect(store.persist!.hasHydrated()).toBe(true);
+  });
 });

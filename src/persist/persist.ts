@@ -202,6 +202,12 @@ export function persist<T>(
       hasHydrated: () => isHydrated,
       clearStorage: () => {
         ++hydrationVersion;
+        // The clear supersedes any in-flight hydration. That hydration will
+        // early-return without touching the lifecycle flags, so settle the
+        // store here: mark it hydrated and persist any updates that were
+        // queued while the (now discarded) load was in flight.
+        markHydrated();
+        flushPendingUpdates();
         const removeItem = currentOptions.storage.removeItem;
         if (removeItem) {
           return Promise.resolve(removeItem.call(currentOptions.storage, currentOptions.name));
